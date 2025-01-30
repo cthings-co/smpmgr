@@ -95,6 +95,7 @@ def options(
         None, help="The serial port to connect to, e.g. COM1, /dev/ttyACM0, etc."
     ),
     ble: str = typer.Option(None, help="The Bluetooth address to connect to"),
+    wirepas: int = typer.Option(None, help="The Wirepas node address to connect to"),
     timeout: float = typer.Option(
         2.0, help="Transport timeout in seconds; how long to wait for requests"
     ),
@@ -155,7 +156,7 @@ def options(
 
     ctx.obj = Options(
         timeout=timeout,
-        transport=TransportDefinition(port=port, ble=ble, ip=ip),
+        transport=TransportDefinition(port=port, ble=ble, ip=ip, wirepas=wirepas),
         mtu=mtu,
         baudrate=baudrate,
         line_length=line_length,

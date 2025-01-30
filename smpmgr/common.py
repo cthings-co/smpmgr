@@ -32,6 +32,7 @@ class TransportDefinition:
     port: str | None
     ble: str | None
     ip: str | None
+    wirepas: int | None = None
 
 
 @dataclass(frozen=True)
@@ -115,6 +116,14 @@ def get_custom_smpclient(options: Options, smp_client_cls: Type[TSMPClient]) -> 
             )
         else:
             return smp_client_cls(SMPUDPTransport(), options.transport.ip, options.timeout)
+    elif options.transport.wirepas is not None:
+        from smpclient.transport.wirepas import SMPWirepasTransport
+
+        return smp_client_cls(
+            SMPWirepasTransport(mtu=options.mtu) if options.mtu is not None else SMPWirepasTransport(),
+            str(options.transport.wirepas),
+            options.timeout,
+        )
     else:
         typer.echo(
             f"A transport option is required; "
