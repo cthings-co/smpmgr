@@ -1,4 +1,3 @@
-import asyncio
 from typing import cast
 
 import typer
@@ -6,7 +5,7 @@ from rich import print
 from rich.table import Table
 from smpclient.requests.statistics_management import GroupData, ListOfGroups
 
-from smpmgr.common import Options, connect_with_spinner, get_smpclient, smp_request
+from smpmgr.common import Options, get_smpclient, run_command, smp_request
 
 app = typer.Typer(name="statistics", help="The SMP stat Management Group.")
 
@@ -22,7 +21,6 @@ def list_stats(
     smpclient = get_smpclient(options)
 
     async def f() -> None:
-        await connect_with_spinner(smpclient)
         r = await smp_request(smpclient, ListOfGroups())  # type: ignore
 
         if verbose:
@@ -40,7 +38,7 @@ def list_stats(
             else:
                 print("No statistics groups available")
 
-    asyncio.run(f())
+    run_command(smpclient, f)
 
 
 @app.command(name="smp_svr_stats")
@@ -51,11 +49,10 @@ def smp_svr_stats(ctx: typer.Context) -> None:
     smpclient = get_smpclient(options)
 
     async def f() -> None:
-        await connect_with_spinner(smpclient)
         r = await smp_request(smpclient, GroupData(name="smp_svr_stats"))
         print(r)
 
-    asyncio.run(f())
+    run_command(smpclient, f)
 
 
 @app.command(name="get")
@@ -68,11 +65,10 @@ def get_group(
     smpclient = get_smpclient(options)
 
     async def f() -> None:
-        await connect_with_spinner(smpclient)
         r = await smp_request(smpclient, GroupData(name=group_id))
         print(r)
 
-    asyncio.run(f())
+    run_command(smpclient, f)
 
 
 @app.command(name="fetch-all")
@@ -86,8 +82,6 @@ def fetch_all_groups(
     smpclient = get_smpclient(options)
 
     async def f() -> None:
-        await connect_with_spinner(smpclient)
-
         list_response = await smp_request(smpclient, ListOfGroups())  # type: ignore
 
         if not hasattr(list_response, 'stat_list') or not list_response.stat_list:
@@ -123,4 +117,4 @@ def fetch_all_groups(
                 print("Data:")
                 print(group_info['data'])
 
-    asyncio.run(f())
+    run_command(smpclient, f)

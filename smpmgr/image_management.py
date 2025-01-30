@@ -1,6 +1,5 @@
 """The image subcommand group."""
 
-import asyncio
 import logging
 from collections.abc import Sequence
 from enum import StrEnum, unique
@@ -21,6 +20,7 @@ from rich.progress import (
 from smp.exceptions import SMPBadStartDelimiter
 from smp.image_management import ImageState
 from smpclient import SMPClient
+from smpclient.exceptions import SMPUploadError
 from smpclient.generics import error, success
 from smpclient.mcuboot import IMAGE_TLV, ImageInfo, ImageTLVValue, TLVNotFound
 from smpclient.requests.image_management import (
@@ -30,7 +30,7 @@ from smpclient.requests.image_management import (
     ImageStatesWrite,
 )
 
-from smpmgr.common import Options, connect_with_spinner, get_smpclient, smp_request
+from smpmgr.common import Options, get_smpclient, run_command, smp_request
 
 logger = logging.getLogger(__name__)
 
@@ -97,8 +97,6 @@ def state_read(ctx: typer.Context) -> None:
     smpclient = get_smpclient(options)
 
     async def f() -> None:
-        await connect_with_spinner(smpclient)
-
         r = await smp_request(smpclient, ImageStatesRead(), "Waiting for image states...")
 
         if error(r):
@@ -113,7 +111,7 @@ def state_read(ctx: typer.Context) -> None:
         else:
             raise Exception("Unreachable")
 
-    asyncio.run(f())
+    run_command(smpclient, f)
 
 
 @app.command()
@@ -124,8 +122,6 @@ def slot_info(ctx: typer.Context) -> None:
     smpclient = get_smpclient(options)
 
     async def f() -> None:
-        await connect_with_spinner(smpclient)
-
         r = await smp_request(smpclient, ImageSlotInfoRead(), "Waiting for slot info...")
 
         if error(r):
@@ -136,7 +132,7 @@ def slot_info(ctx: typer.Context) -> None:
         else:
             raise Exception("Unreachable")
 
-    asyncio.run(f())
+    run_command(smpclient, f)
 
 
 @app.command()
@@ -174,8 +170,6 @@ def state_write(
     hash_bytes = bytes.fromhex(hash) if hash is not None else None
 
     async def f() -> None:
-        await connect_with_spinner(smpclient)
-
         r = await smp_request(
             smpclient,
             ImageStatesWrite(hash=hash_bytes, confirm=confirm),
@@ -189,7 +183,7 @@ def state_write(
         else:
             raise Exception("Unreachable")
 
-    asyncio.run(f())
+    run_command(smpclient, f)
 
 
 @app.command()
@@ -206,8 +200,6 @@ def erase(
     smpclient = get_smpclient(options)
 
     async def f() -> None:
-        await connect_with_spinner(smpclient)
-
         r = await smp_request(smpclient, ImageErase(slot=slot), "Waiting for image erase...")
 
         if error(r):
@@ -217,7 +209,7 @@ def erase(
         else:
             raise Exception("Unreachable")
 
-    asyncio.run(f())
+    run_command(smpclient, f)
 
 
 async def upload_with_progress_bar(
@@ -243,6 +235,9 @@ async def upload_with_progress_bar(
             async for offset in smpclient.upload(image, image=slot):
                 progress.update(task, completed=offset)
                 logger.info(f"Upload {offset=}")
+        except (SMPUploadError, TimeoutError) as e:
+            typer.echo(f"Image upload failed: {e}", err=True)
+            raise typer.Exit(code=1) from None
         except SMPBadStartDelimiter as e:
             progress.stop()
             logger.info(f"Bad start delimiter: {e}")
@@ -282,8 +277,7 @@ def upload(
     smpclient = get_smpclient(options)
 
     async def f() -> None:
-        await connect_with_spinner(smpclient)
         with open(file, "rb") as f:
             await upload_with_progress_bar(smpclient, f, slot)
 
-    asyncio.run(f())
+    run_command(smpclient, f)

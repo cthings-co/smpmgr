@@ -1,7 +1,7 @@
 """Entry point for the `smpmgr` application."""
 
-import asyncio
 import logging
+import math
 import sys
 from enum import Enum, auto
 from importlib.metadata import version as get_version
@@ -33,9 +33,9 @@ from smpmgr.common import (
     DEFAULT_LINE_LENGTH,
     Options,
     TransportDefinition,
-    connect_with_spinner,
     get_smpclient,
     replace_unencodable_output,
+    run_command,
     smp_request,
 )
 from smpmgr.image_management import (
@@ -97,14 +97,27 @@ def options(
         None, help="The serial port to connect to, e.g. COM1, /dev/ttyACM0, etc."
     ),
     ble: str = typer.Option(None, help="The Bluetooth address to connect to"),
-    timeout: float = typer.Option(
-        2.0, help="Transport timeout in seconds; how long to wait for requests"
+    wirepas: int
+    | None = typer.Option(
+        None,
+        min=1,
+        max=0xFFFFFFFD,
+        help="The Wirepas unicast node address to reach via the local sink",
+    ),
+    sink_id: str | None = typer.Option(None, help="Local sink ID for --wirepas (default sink0)"),
+    csma_hops: int
+    | None = typer.Option(
+        None, min=1, max=15, help="Use unacknowledged CSMA-CA for --wirepas with this hop limit"
+    ),
+    timeout: float
+    | None = typer.Option(
+        None, help="Request timeout in seconds (default 15 for Wirepas, 2 for other transports)"
     ),
     mtu: int
     | None = typer.Option(
         None,
         help=(
-            "For UDP transport, the maximum transmission unit."
+            "For UDP transport, the maximum transmission unit. Wirepas requires 512 bytes."
             " Deprecated for serial transport; use --line-length and --line-buffers instead."
             " Ignored for BLE transport."
         ),
@@ -153,11 +166,25 @@ def options(
         print(get_version('cthingsco-smpmgr'))
         raise typer.Exit()
 
+    if wirepas is None and (sink_id is not None or csma_hops is not None):
+        raise typer.BadParameter("--sink-id and --csma-hops require --wirepas")
+    if sink_id is not None and not sink_id.strip():
+        raise typer.BadParameter("A nonempty sink ID is required", param_hint="--sink-id")
+    if wirepas is not None and 0x80000000 <= wirepas < 0x81000000:
+        raise typer.BadParameter("A Wirepas unicast node is required", param_hint="--wirepas")
+
+    if timeout is None:
+        timeout = 15.0 if wirepas is not None else 2.0
+    elif not math.isfinite(timeout) or timeout <= 0:
+        raise typer.BadParameter("Use a positive, finite timeout", param_hint="--timeout")
+
     setup_logging(loglevel, logfile)
 
     ctx.obj = Options(
         timeout=timeout,
-        transport=TransportDefinition(port=port, ble=ble, ip=ip),
+        transport=TransportDefinition(port=port, ble=ble, ip=ip, wirepas=wirepas),
+        sink_id=sink_id,
+        csma_hops=csma_hops,
         mtu=mtu,
         baudrate=baudrate,
         line_length=line_length,
@@ -170,9 +197,6 @@ def options(
             raise typer.Exit()
         print("A command is required, see [bold]--help[/bold] for available commands.")
         raise typer.Exit()
-
-    # TODO: type of transport is inferred from the argument given (--port, --ble, --usb, etc), but
-    # it must be the case that only one is provided.
 
 
 class Mark(Enum):
@@ -270,8 +294,6 @@ def upgrade(
 
     async def f() -> None:
         image_hash: bytes | None = None
-        await connect_with_spinner(smpclient)
-
         with open(file, "rb") as f:
             await upload_with_progress_bar(smpclient, f, slot)
 
@@ -349,7 +371,7 @@ def upgrade(
         if mark is not Mark.NO:
             print("The device may take a few minutes to boot the new image.")
 
-    asyncio.run(f())
+    run_command(smpclient, f)
 
 
 @app.command()

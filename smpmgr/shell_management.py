@@ -1,4 +1,3 @@
-import asyncio
 import shlex
 from typing import Annotated as A
 from typing import Final, cast
@@ -9,7 +8,7 @@ from smpclient.generics import error, success
 from smpclient.requests.shell_management import Execute
 from typing_extensions import assert_never
 
-from smpmgr.common import Options, connect_with_spinner, get_smpclient, smp_request
+from smpmgr.common import Options, get_smpclient, run_command, smp_request
 
 
 def shell(
@@ -29,8 +28,6 @@ def shell(
     smpclient: Final = get_smpclient(options)
 
     async def f() -> None:
-        await connect_with_spinner(smpclient)
-
         response: Final = await smp_request(
             smpclient,
             Execute(argv=shlex.split(command)),
@@ -52,4 +49,4 @@ def shell(
         else:
             assert_never(response)
 
-    asyncio.run(f())
+    run_command(smpclient, f)

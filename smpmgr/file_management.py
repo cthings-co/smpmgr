@@ -1,6 +1,5 @@
 """The image subcommand group."""
 
-import asyncio
 import logging
 from io import BufferedReader
 from pathlib import Path
@@ -26,13 +25,7 @@ from smpclient.requests.file_management import (
 )
 from typing_extensions import Annotated
 
-from smpmgr.common import (
-    Options,
-    connect_with_spinner,
-    get_smpclient,
-    smp_request,
-    spinner_progress,
-)
+from smpmgr.common import Options, get_smpclient, run_command, smp_request, spinner_progress
 
 app = typer.Typer(name="file", help="The SMP File Management Group.")
 logger = logging.getLogger(__name__)
@@ -46,8 +39,6 @@ def get_supported_hash_types(ctx: typer.Context) -> None:
     smpclient = get_smpclient(options)
 
     async def f() -> None:
-        await connect_with_spinner(smpclient)
-
         r = await smp_request(smpclient, SupportedFileHashChecksumTypes(), "Waiting for supported hash types...")  # type: ignore # noqa
 
         if error(r):
@@ -57,7 +48,7 @@ def get_supported_hash_types(ctx: typer.Context) -> None:
         else:
             raise Exception("Unreachable")
 
-    asyncio.run(f())
+    run_command(smpclient, f)
 
 
 @app.command()
@@ -70,8 +61,6 @@ def get_hash(
     smpclient = get_smpclient(options)
 
     async def f() -> None:
-        await connect_with_spinner(smpclient)
-
         r = await smp_request(smpclient, FileHashChecksum(name=file), "Waiting for hash...")  # type: ignore # noqa
 
         if error(r) or success(r):
@@ -79,7 +68,7 @@ def get_hash(
         else:
             raise Exception("Unreachable")
 
-    asyncio.run(f())
+    run_command(smpclient, f)
 
 
 @app.command()
@@ -92,8 +81,6 @@ def read_size(
     smpclient = get_smpclient(options)
 
     async def f() -> None:
-        await connect_with_spinner(smpclient)
-
         r = await smp_request(smpclient, FileStatus(name=file), "Waiting for file size...")  # type: ignore # noqa
 
         if error(r):
@@ -103,7 +90,7 @@ def read_size(
         else:
             raise Exception("Unreachable")
 
-    asyncio.run(f())
+    run_command(smpclient, f)
 
 
 async def upload_with_progress_bar(
@@ -151,11 +138,10 @@ def upload(
     smpclient = get_smpclient(options)
 
     async def f() -> None:
-        await connect_with_spinner(smpclient)
         with open(file, "rb") as f:
             await upload_with_progress_bar(smpclient, f, destination)
 
-    asyncio.run(f())
+    run_command(smpclient, f)
 
 
 @app.command()
@@ -178,8 +164,6 @@ def download(
     destination = Path(Path(file).name) if destination is None else destination
 
     async def f() -> None:
-        await connect_with_spinner(smpclient)
-
         with spinner_progress(get_console()) as progress:
             download_task = progress.add_task(description=f"Downloading {file}", total=None)
             file_data = await smpclient.download_file(file)
@@ -190,4 +174,4 @@ def download(
                 dest_f.write(file_data)
             progress.update(save_task, description=f"Saved {destination}", completed=True)
 
-    asyncio.run(f())
+    run_command(smpclient, f)

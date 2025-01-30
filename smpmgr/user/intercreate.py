@@ -1,6 +1,5 @@
 """The Intercreate (ic) subcommand group."""
 
-import asyncio
 import logging
 from io import BufferedReader
 from pathlib import Path
@@ -20,7 +19,7 @@ from smp.exceptions import SMPBadStartDelimiter
 from smpclient.extensions import intercreate as ic
 from typing_extensions import Annotated
 
-from smpmgr.common import Options, connect_with_spinner, get_custom_smpclient
+from smpmgr.common import Options, get_custom_smpclient, run_command
 
 app = typer.Typer(
     name="ic", help=f"The Intercreate User Group ({smphdr.UserGroupId.INTERCREATE.value})"
@@ -73,8 +72,7 @@ def upload(
     smpclient = get_custom_smpclient(options, ic.ICUploadClient)
 
     async def f() -> None:
-        await connect_with_spinner(smpclient)
         with open(file, "rb") as f:
             await upload_with_progress_bar(smpclient, f, image)
 
-    asyncio.run(f())
+    run_command(smpclient, f)

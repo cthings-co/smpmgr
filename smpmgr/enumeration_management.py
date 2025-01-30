@@ -1,6 +1,5 @@
 """The enum subcommand group."""
 
-import asyncio
 import logging
 from typing import List, cast
 
@@ -9,7 +8,7 @@ from rich import print
 from smpclient.requests.enumeration_management import GroupDetails, ListSupportedGroups
 from typing_extensions import Annotated
 
-from smpmgr.common import Options, connect_with_spinner, get_smpclient, smp_request
+from smpmgr.common import Options, get_smpclient, run_command, smp_request
 
 app = typer.Typer(name="enum", help="The SMP Enumeration Management Group.")
 logger = logging.getLogger(__name__)
@@ -23,11 +22,10 @@ def get_supported_groups(ctx: typer.Context) -> None:
     smpclient = get_smpclient(options)
 
     async def f() -> None:
-        await connect_with_spinner(smpclient)
         r = await smp_request(smpclient, ListSupportedGroups(), "Waiting for supported groups...")  # type: ignore # noqa
         print(r)
 
-    asyncio.run(f())
+    run_command(smpclient, f)
 
 
 @app.command()
@@ -41,8 +39,7 @@ def get_group_details(
     smpclient = get_smpclient(options)
 
     async def f() -> None:
-        await connect_with_spinner(smpclient)
         r = await smp_request(smpclient, GroupDetails(groups=groups), "Waiting for group details...")  # type: ignore # noqa
         print(r)
 
-    asyncio.run(f())
+    run_command(smpclient, f)

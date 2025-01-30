@@ -18,6 +18,44 @@ You can download a portable executable for Windows, Linux, and macOS from the
 Python environment setup, then it is **strongly recommended** to install `smpmgr` with
 [pipx](https://github.com/pypa/pipx) instead of `pip`.
 
+### Wirepas
+
+On Linux with Python 3.11–3.13, use `--wirepas NODE` to connect through the local
+Wirepas sink service on the system D-Bus. Supply the node address as an unsigned
+32-bit decimal number. The transport uses a fixed 512-byte MTU.
+
+```sh
+smpmgr --wirepas 21 os echo 'hello'
+smpmgr --wirepas 21 image state-read
+smpmgr --wirepas 21 --timeout 30 upgrade zephyr.signed.bin
+```
+
+Wirepas requests default to 15 seconds. Other transports default to 2 seconds.
+Use `--timeout` to change this, including for subsequent image chunks. The first
+chunk allows 40 seconds for flash preparation. For `image upload` and `upgrade`,
+the client retries a Wirepas chunk up to three times, each with its own deadline.
+A timeout or a reply requesting the same offset counts toward the limit.
+A sink rejection or device error stops the upload. Image marking
+and reset are sent once. Check device state if either operation times out.
+
+The default route uses `sink0`. Select another local sink with `--sink-id`.
+For a low-latency WMB outside its routing tree, add `--csma-hops` with a
+limit of 1–15 hops to enable unacknowledged CSMA-CA. Both options require
+a version of `cthingsco-smpclient` that supports Wirepas route selection.
+
+```sh
+smpmgr --wirepas 22 --sink-id sink1 --csma-hops 2 os echo 'hello'
+```
+
+Confirm the route with an echo before an update. If a reset times out,
+check image state before retrying.
+
+For WMB updates, supply a signed, unpadded MCUboot image. The upload index
+(`--slot`, default 0) selects the image. The WMB reports its image states after upload.
+When the uploaded hash differs from the active image, `upgrade` requests a test
+boot and resets the device. Run `image state-read` after the WMB rejoins the
+mesh to verify the active hash and confirmation status.
+
 ## Custom SMP Groups
 
 `smpmgr` supports user-provided plugins that implement proprietary SMP groups.

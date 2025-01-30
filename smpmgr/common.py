@@ -1,11 +1,14 @@
 """Common CLI helpers from rich, typer, click, etc."""
 
 import asyncio
+import inspect
 import io
 import logging
 import sys
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, fields
-from typing import Final, Type, TypedDict, TypeVar, assert_never
+from typing import Any, Final, Type, TypeVar
 
 import typer
 from rich import get_console
@@ -14,10 +17,13 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 from serial import SerialException
 from smp.exceptions import SMPBadStartDelimiter
 from smpclient import SMPClient
+from smpclient.exceptions import SMPClientException, SMPValidationException
 from smpclient.generics import SMPRequest, TEr1, TEr2, TRep
+from smpclient.transport import SMPTransportDisconnected
 from smpclient.transport.ble import SMPBLETransport
-from smpclient.transport.serial import SMPSerialTransport
+from smpclient.transport.serial import BufferParams, SMPSerialTransport
 from smpclient.transport.udp import SMPUDPTransport
+from smpclient.transport.wirepas import SMPWirepasTransport
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +38,14 @@ class TransportDefinition:
     port: str | None
     ble: str | None
     ip: str | None
+    wirepas: int | None = None
+
+    def __post_init__(self) -> None:
+        selected = [
+            f"--{field.name}" for field in fields(self) if getattr(self, field.name) is not None
+        ]
+        if len(selected) > 1:
+            raise typer.BadParameter(f"Choose one transport; received {', '.join(selected)}.")
 
 
 @dataclass(frozen=True)
@@ -42,17 +56,12 @@ class Options:
     baudrate: int | None
     line_length: int | None
     line_buffers: int | None
+    sink_id: str | None = None
+    csma_hops: int | None = None
 
 
 DEFAULT_LINE_LENGTH: Final = 128
 DEFAULT_LINE_BUFFERS: Final = 2
-
-
-class SMPSerialTransportKwargs(TypedDict, total=False):
-    max_smp_encoded_frame_size: int
-    line_length: int
-    line_buffers: int
-    baudrate: int
 
 
 def get_custom_smpclient(options: Options, smp_client_cls: Type[TSMPClient]) -> TSMPClient:
@@ -61,45 +70,34 @@ def get_custom_smpclient(options: Options, smp_client_cls: Type[TSMPClient]) -> 
         logger.info(
             f"Initializing SMPClient with the SMPSerialTransport, {options.transport.port=}"
         )
-        kwargs: SMPSerialTransportKwargs = {}
-        match (options.line_length, options.line_buffers, options.mtu):
-            case (int(), int(), None):
-                kwargs['line_length'] = options.line_length
-                kwargs['line_buffers'] = options.line_buffers
-                kwargs['max_smp_encoded_frame_size'] = options.line_length * options.line_buffers
-            case (int(), None, None):
-                kwargs['line_length'] = options.line_length
-                kwargs['line_buffers'] = DEFAULT_LINE_BUFFERS
-                kwargs['max_smp_encoded_frame_size'] = options.line_length * DEFAULT_LINE_BUFFERS
-            case (None, int(), None):
-                kwargs['line_length'] = DEFAULT_LINE_LENGTH
-                kwargs['line_buffers'] = options.line_buffers
-                kwargs['max_smp_encoded_frame_size'] = DEFAULT_LINE_LENGTH * options.line_buffers
-            case (None, None, int()):
-                kwargs['line_length'] = options.mtu
-                kwargs['line_buffers'] = 1
-                kwargs['max_smp_encoded_frame_size'] = options.mtu
-                typer.echo(
-                    typer.style(
-                        "Warning: --mtu is deprecated for serial transport."
-                        " Use --line-length and --line-buffers instead."
-                        f" --mtu {options.mtu} has been applied as"
-                        f" --line-length {options.mtu} --line-buffers 1.",
-                        fg=typer.colors.YELLOW,
-                    )
-                )
-            case (None, None, None):
-                kwargs['line_length'] = DEFAULT_LINE_LENGTH
-                kwargs['line_buffers'] = DEFAULT_LINE_BUFFERS
-                kwargs['max_smp_encoded_frame_size'] = DEFAULT_LINE_LENGTH * DEFAULT_LINE_BUFFERS
-            case (_, _, int()):
+        line_length = DEFAULT_LINE_LENGTH if options.line_length is None else options.line_length
+        line_buffers = (
+            DEFAULT_LINE_BUFFERS if options.line_buffers is None else options.line_buffers
+        )
+        if options.mtu is not None:
+            if options.line_length is not None or options.line_buffers is not None:
                 typer.echo("--mtu cannot be used with --line-length or --line-buffers.")
                 raise typer.Exit(code=1)
-            case _:
-                assert_never((options.line_length, options.line_buffers, options.mtu))  # type: ignore[arg-type] # noqa: E501
-        if options.baudrate is not None:
-            kwargs['baudrate'] = options.baudrate
-        return smp_client_cls(SMPSerialTransport(**kwargs), options.transport.port, options.timeout)
+            line_length, line_buffers = options.mtu, 1
+            typer.echo(
+                typer.style(
+                    "Warning: --mtu is deprecated for serial transport."
+                    " Use --line-length and --line-buffers instead."
+                    f" --mtu {options.mtu} has been applied as"
+                    f" --line-length {options.mtu} --line-buffers 1.",
+                    fg=typer.colors.YELLOW,
+                )
+            )
+        strategy = BufferParams(line_length=line_length, line_buffers=line_buffers)
+        try:
+            serial_transport = (
+                SMPSerialTransport(strategy)
+                if options.baudrate is None
+                else SMPSerialTransport(strategy, baudrate=options.baudrate)
+            )
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc), param_hint="serial transport") from exc
+        return smp_client_cls(serial_transport, options.transport.port, options.timeout)
     elif options.transport.ble is not None:
         logger.info(f"Initializing SMPClient with the SMPBLETransport, {options.transport.ble=}")
         return smp_client_cls(
@@ -115,6 +113,25 @@ def get_custom_smpclient(options: Options, smp_client_cls: Type[TSMPClient]) -> 
             )
         else:
             return smp_client_cls(SMPUDPTransport(), options.transport.ip, options.timeout)
+    elif options.transport.wirepas is not None:
+        logger.info(
+            f"Initializing SMPClient with SMPWirepasTransport, {options.transport.wirepas=}"
+        )
+        # Older packaged clients only accept an MTU. Never silently reroute a request.
+        kwargs: dict[str, Any] = {}
+        if options.sink_id is not None:
+            kwargs["sink_id"] = options.sink_id
+        if options.csma_hops is not None:
+            kwargs["csma_hops"] = options.csma_hops
+        if kwargs and not kwargs.keys() <= inspect.signature(SMPWirepasTransport).parameters.keys():
+            raise typer.BadParameter("Install cthingsco-smpclient with Wirepas routing support")
+        if options.mtu is not None:
+            kwargs["mtu"] = options.mtu
+        try:
+            transport = SMPWirepasTransport(**kwargs)
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc), param_hint="--mtu") from exc
+        return smp_client_cls(transport, str(options.transport.wirepas), options.timeout)
     else:
         typer.echo(
             f"A transport option is required; "
@@ -145,9 +162,51 @@ def spinner_progress(console: Console) -> Progress:
     )
 
 
+def _transport_errors() -> tuple[type[Exception], ...]:
+    # Evaluated when an exception is raised. Importing wsctrl up front loads
+    # native D-Bus dependencies even for serial, UDP and BLE commands.
+    errors = sys.modules.get("wsctrl.exceptions")
+    failures = (SMPTransportDisconnected, SMPClientException)
+    if errors is None:
+        return failures
+    return (*failures, errors.SinkCtrlNoComms)
+
+
+@contextmanager
+def report_transport_errors() -> Iterator[None]:
+    """Show transport failures without hiding unrelated exceptions."""
+    try:
+        yield
+    except _transport_errors() as exc:
+        message = exc.msg if isinstance(exc, SMPValidationException) else str(exc)
+        typer.echo(f"Transport error: {message}", err=True)
+        raise typer.Exit(code=1) from None
+
+
+def run_command(smpclient: SMPClient, command: Callable[[], Awaitable[None]]) -> None:
+    """Run one command and detach its Wirepas subscription before the loop closes."""
+
+    async def run() -> None:
+        await connect_with_spinner(smpclient)
+        try:
+            await command()
+        finally:
+            if isinstance(smpclient._transport, SMPWirepasTransport):
+                failure = sys.exception()
+                try:
+                    await smpclient.disconnect()
+                except Exception as exc:
+                    if failure is None:
+                        raise
+                    logger.warning("Could not detach the Wirepas sink: %s", exc)
+
+    with report_transport_errors():
+        asyncio.run(run())
+
+
 async def connect_with_spinner(smpclient: SMPClient) -> None:
     """Spin while connecting to the SMP Server; raises `typer.Exit` if connection fails."""
-    with spinner_progress(get_console()) as progress:
+    with report_transport_errors(), spinner_progress(get_console()) as progress:
         connect_task_description = f"Connecting to {smpclient._address}..."
         connect_task = progress.add_task(description=connect_task_description, total=None)
         try:
@@ -158,6 +217,10 @@ async def connect_with_spinner(smpclient: SMPClient) -> None:
             return
         except asyncio.TimeoutError:
             logger.error("Transport error: connection timeout")
+        except ImportError as e:
+            if not isinstance(smpclient._transport, SMPWirepasTransport):
+                raise
+            logger.error("Wirepas transport error: %s", e)
         except SerialException as e:
             logger.error(f"Serial transport error: {e.__class__.__name__} - {e}")
 
@@ -173,7 +236,7 @@ async def smp_request(
     description: str | None = None,
     timeout_s: float | None = None,
 ) -> TRep | TEr1 | TEr2:
-    with spinner_progress(get_console()) as progress:
+    with report_transport_errors(), spinner_progress(get_console()) as progress:
         description = description or f"Waiting for response to {request.__class__.__name__}..."
         task = progress.add_task(description=description, total=None)
         try:
