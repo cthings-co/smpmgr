@@ -100,6 +100,13 @@ def options(
         None, help="The serial port to connect to, e.g. COM1, /dev/ttyACM0, etc."
     ),
     ble: str = typer.Option(None, help="The Bluetooth address to connect to"),
+    wirepas: int
+    | None = typer.Option(
+        None,
+        min=1,
+        max=0xFFFFFFFD,
+        help="The Wirepas unicast node address to reach via the local sink",
+    ),
     timeout: float = typer.Option(
         2.0, help="Transport timeout in seconds; how long to wait for requests"
     ),
@@ -107,7 +114,7 @@ def options(
     | None = typer.Option(
         None,
         help=(
-            "For UDP transport, the maximum transmission unit."
+            "For UDP transport, the maximum transmission unit. Wirepas requires 512 bytes."
             " Deprecated for serial transport; use --line-length and --line-buffers instead."
             " Ignored for BLE transport."
         ),
@@ -156,11 +163,14 @@ def options(
         print(get_version('cthingsco-smpmgr'))
         raise typer.Exit()
 
+    if wirepas is not None and 0x80000000 <= wirepas < 0x81000000:
+        raise typer.BadParameter("A Wirepas unicast node is required", param_hint="--wirepas")
+
     setup_logging(loglevel, logfile)
 
     ctx.obj = Options(
         timeout=timeout,
-        transport=TransportDefinition(port=port, ble=ble, ip=ip),
+        transport=TransportDefinition(port=port, ble=ble, ip=ip, wirepas=wirepas),
         mtu=mtu,
         baudrate=baudrate,
         line_length=line_length,
@@ -173,9 +183,6 @@ def options(
             raise typer.Exit()
         print("A command is required, see [bold]--help[/bold] for available commands.")
         raise typer.Exit()
-
-    # TODO: type of transport is inferred from the argument given (--port, --ble, --usb, etc), but
-    # it must be the case that only one is provided.
 
 
 @app.command()
