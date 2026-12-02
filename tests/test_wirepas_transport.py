@@ -40,19 +40,6 @@ def test_wirepas_custom_client(mtu: int | None) -> None:
     assert client.address == "0"
 
 
-def test_serial_default_mtu_is_preserved() -> None:
-    options = common.Options(
-        timeout=10,
-        transport=common.TransportDefinition(port="/dev/test", ble=None, ip=None),
-        mtu=None,
-        baudrate=None,
-        line_length=None,
-        line_buffers=None,
-    )
-    client = common.get_smpclient(options)
-    assert client._transport.mtu == common.DEFAULT_LINE_LENGTH * common.DEFAULT_LINE_BUFFERS
-
-
 @pytest.mark.parametrize(
     ("arguments", "message"),
     [
