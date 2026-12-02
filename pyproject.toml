@@ -1,40 +1,41 @@
 [project]
-name = "smpmgr"
+name = "cthingsco-smpmgr"
 dynamic = ["version"]
-description = "Simple Management Protocol (SMP) Manager for remotely managing MCU firmware"
-authors = [{ name = "JP Hutchins", email = "jp@intercreate.io" }]
+description = "CTHINGS.CO fork of SMP Manager, a firmware management CLI with Wirepas transport"
+authors = [{ name = "JP Hutchins" }]
+maintainers = [{ name = "CTHINGS.CO" }]
 readme = "README.md"
 license = "Apache-2.0"
+requires-python = ">=3.11,<4"
+dependencies = [
+    "cthingsco-smpclient[all]>=7.5.2,<8",
+    "typer>=0.24,<0.28",
+    "click>=8.2.1",
+    "rich>=12.3.0",
+    "readchar==4.2.1",
+]
 
 [tool.poetry]
 packages = [{ include = "smpmgr" }]
 version = "0.0.0"
 
-[tool.poetry.scripts]
+[project.scripts]
 smpmgr = "smpmgr.main:app"
 
 [tool.poetry.requires-plugins]
 poetry-dynamic-versioning = { version = ">=1.0.0,<2.0.0", extras = ["plugin"] }
 
 [tool.poetry-dynamic-versioning]
-strict = true
+strict = false  # Allow development builds before the first fork tag.
 enable = true
 vcs = "git"
-style = "semver"
+style = "pep440"
 metadata = true
 tagged-metadata = true
 dirty = true
 fix-shallow-repository = true
-pattern = '(?P<base>\d+\.\d+\.\d+)'
-format-jinja = "{% if distance == 0 %}{{ base }}{% if dirty %}+dirty{% endif %}{% else %}{{ base }}-dev{{ distance }}+g{{ commit }}{% if dirty %}.dirty{% endif %}{% endif %}"
-
-[tool.poetry.dependencies]
-python = ">=3.11, <4"
-smpclient = { extras = ["all"], version = "==7.4.0" }
-typer = ">=0.24,<0.28"
-click = ">=8.2.1"
-rich = ">=12.3.0"
-readchar = "==4.2.1"
+pattern = '^v?(?P<base>\d+\.\d+\.\d+)(?:(?P<stage>a|b|rc)(?P<revision>\d+))?$'
+format-jinja = "{% if distance == 0 %}{{ base }}{{ stage or '' }}{{ revision if stage else '' }}{% if dirty %}+dirty{% endif %}{% else %}{{ base }}.dev{{ distance }}+g{{ commit }}{% if dirty %}.dirty{% endif %}{% endif %}"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^7.4.3"
@@ -73,5 +74,5 @@ markers = ["e2e: drives the smpmgr CLI against SMP servers emulated in QEMU"]
 addopts = "-m 'not e2e'"
 
 [build-system]
-requires = ["poetry-core>=1.0.0", "poetry-dynamic-versioning>=1.0.0,<2.0.0"]
+requires = ["poetry-core>=2.0.0", "poetry-dynamic-versioning>=1.0.0,<2.0.0"]
 build-backend = "poetry_dynamic_versioning.backend"
