@@ -18,6 +18,7 @@ from smpclient.generics import SMPRequest, TEr1, TEr2, TRep
 from smpclient.transport.ble import SMPBLETransport
 from smpclient.transport.serial import SMPSerialTransport
 from smpclient.transport.udp import SMPUDPTransport
+from smpclient.transport.wirepas import SMPWirepasTransport
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,13 @@ class TransportDefinition:
     ble: str | None
     ip: str | None
     wirepas: int | None = None
+
+    def __post_init__(self) -> None:
+        selected = [
+            f"--{field.name}" for field in fields(self) if getattr(self, field.name) is not None
+        ]
+        if len(selected) > 1:
+            raise typer.BadParameter(f"Choose one transport; received {', '.join(selected)}.")
 
 
 @dataclass(frozen=True)
@@ -117,13 +125,16 @@ def get_custom_smpclient(options: Options, smp_client_cls: Type[TSMPClient]) -> 
         else:
             return smp_client_cls(SMPUDPTransport(), options.transport.ip, options.timeout)
     elif options.transport.wirepas is not None:
-        from smpclient.transport.wirepas import SMPWirepasTransport
-
-        return smp_client_cls(
-            SMPWirepasTransport(mtu=options.mtu) if options.mtu is not None else SMPWirepasTransport(),
-            str(options.transport.wirepas),
-            options.timeout,
+        logger.info(
+            f"Initializing SMPClient with SMPWirepasTransport, {options.transport.wirepas=}"
         )
+        try:
+            transport = (
+                SMPWirepasTransport() if options.mtu is None else SMPWirepasTransport(options.mtu)
+            )
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc), param_hint="--mtu") from exc
+        return smp_client_cls(transport, str(options.transport.wirepas), options.timeout)
     else:
         typer.echo(
             f"A transport option is required; "
@@ -167,6 +178,10 @@ async def connect_with_spinner(smpclient: SMPClient) -> None:
             return
         except asyncio.TimeoutError:
             logger.error("Transport error: connection timeout")
+        except ImportError as e:
+            if not isinstance(smpclient._transport, SMPWirepasTransport):
+                raise
+            logger.error("Wirepas transport error: %s", e)
         except SerialException as e:
             logger.error(f"Serial transport error: {e.__class__.__name__} - {e}")
 

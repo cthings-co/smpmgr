@@ -1,7 +1,7 @@
 # Simple Management Protocol (SMP) Manager
 
 `smpmgr` is a CLI application for interacting with device firmware over a
-**serial (UART or USB)**, **Bluetooth (BLE)**, or **UDP**, connection.  It can be used as a
+**serial (UART or USB)**, **Bluetooth (BLE)**, **UDP**, or **Wirepas** connection.  It can be used as a
 reference implementation of the [smp](https://github.com/JPHutchins/smp) and
 [smpclient](https://github.com/cthings-co/smpclient) libraries when developing your own SMP
 application.
@@ -16,6 +16,17 @@ You can download a portable executable for Windows, Linux, and macOS from the
 
 Install the Python distribution with `pipx install cthingsco-smpmgr`. Run
 `smpmgr --help` to see the available commands.
+
+### Wirepas
+
+On Linux with Python 3.11–3.13, use `--wirepas NODE` to connect through the local
+Wirepas sink service on the system D-Bus. Supply the node address as an unsigned
+32-bit decimal number. The transport uses a fixed 512-byte MTU.
+
+```sh
+smpmgr --wirepas 21 os echo 'hello'
+smpmgr --wirepas 21 image state-read
+```
 
 ## Custom SMP Groups
 
