@@ -8,6 +8,7 @@ import sys
 import traceback
 import zipfile
 from datetime import datetime
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Final
 
@@ -27,13 +28,21 @@ try:
     assert subprocess.run(["poetry", "build"]).returncode == 0
 
     # find the sdist archive and unpack it
-    archives = list(Path("dist").glob("smpmgr-*.tar.gz"))
+    archives = list(Path("dist").glob("cthingsco_smpmgr-*.tar.gz"))
     assert len(archives) == 1
     shutil.unpack_archive(archives[0], "dist")
 
     # get the unpacked folder name
     unpacked_folder = "dist" / Path(archives[0].name.replace(".tar.gz", ""))
-    version = unpacked_folder.name.split("-")[1]
+    version = unpacked_folder.name.removeprefix("cthingsco_smpmgr-")
+
+    wirepas_imports: tuple[str, ...] = ()
+    if find_spec("wsctrl") is not None:
+        # The client imports the native backend when Wirepas connects.
+        wirepas_imports = ("--hidden-import=wsctrl.sink_ctrl",)
+        # PyInstaller's gi hook still references this module on newer PyGObject releases.
+        if find_spec("gi._option") is None:
+            wirepas_imports += ("--exclude-module=gi._option",)
 
     # build the portable
     assert (
@@ -42,7 +51,7 @@ try:
                 "pyinstaller",
                 "--add-data",
                 f"{str(unpacked_folder)}:smpmgr",
-                "--copy-metadat=smpmgr",
+                "--copy-metadata=cthingsco-smpmgr",
                 "--copy-metadata=readchar",
                 "--name=smpmgr",
                 "--collect-submodules=shellingham",
@@ -50,6 +59,7 @@ try:
                 "--hidden-import=readchar",
                 "smpmgr/__main__.py",
             )
+            + wirepas_imports
             + (
                 (
                     "--hidden-import=winrt.windows.foundation.collections",  # https://github.com/intercreate/smpmgr/issues/34 # noqa: E501
@@ -62,10 +72,10 @@ try:
     )
 
     # run the executable and check the version
-    assert (
-        "Version 0.0.0"
-        not in subprocess.run(["dist/smpmgr/smpmgr", "--help"], capture_output=True).stdout.decode()
+    result = subprocess.run(
+        [Path("dist", "smpmgr", exe_name), "--version"], capture_output=True, text=True, check=True
     )
+    assert result.stdout.strip() == version
 
     platform_system: Final = platform.system().lower()
     platform_name: Final = "macos" if platform_system == "darwin" else platform_system
@@ -89,7 +99,7 @@ try:
                 "SPDX-License-Identifier: Apache-2.0\n",
                 "\n",
                 "https://www.intercreate.io/\n",
-                "https://github.com/intercreate/smpmgr\n",
+                "https://github.com/cthings-co/smpmgr\n",
                 "\n",
                 f"Version: {version}\n",
                 f"Build date: {datetime.now()}\n",

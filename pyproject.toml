@@ -1,40 +1,48 @@
 [project]
-name = "smpmgr"
+name = "cthingsco-smpmgr"
 dynamic = ["version"]
 description = "Simple Management Protocol (SMP) Manager for remotely managing MCU firmware"
 authors = [{ name = "JP Hutchins", email = "jp@intercreate.io" }]
 readme = "README.md"
 license = "Apache-2.0"
+requires-python = ">=3.11,<4"
+dependencies = [
+    "cthingsco-smpclient[all]>=7.4.0,<8",
+    "typer>=0.24,<0.28",
+    "click>=8.2.1",
+    "rich>=12.3.0",
+    "readchar==4.2.1",
+]
+
+[project.urls]
+Repository = "https://github.com/cthings-co/smpmgr"
+Issues = "https://github.com/cthings-co/smpmgr/issues"
 
 [tool.poetry]
 packages = [{ include = "smpmgr" }]
 version = "0.0.0"
 
-[tool.poetry.scripts]
+[project.scripts]
 smpmgr = "smpmgr.main:app"
 
 [tool.poetry.requires-plugins]
 poetry-dynamic-versioning = { version = ">=1.0.0,<2.0.0", extras = ["plugin"] }
 
 [tool.poetry-dynamic-versioning]
-strict = true
+strict = false  # Allow development builds before the first fork tag.
 enable = true
 vcs = "git"
-style = "semver"
+style = "pep440"
 metadata = true
 tagged-metadata = true
 dirty = true
 fix-shallow-repository = true
-pattern = '(?P<base>\d+\.\d+\.\d+)'
-format-jinja = "{% if distance == 0 %}{{ base }}{% if dirty %}+dirty{% endif %}{% else %}{{ base }}-dev{{ distance }}+g{{ commit }}{% if dirty %}.dirty{% endif %}{% endif %}"
+pattern = '^v?(?P<base>\d+\.\d+\.\d+)(?:(?P<stage>a|b|rc)(?P<revision>\d+))?$'
+format-jinja = "{% if distance == 0 %}{{ base }}{{ stage or '' }}{{ revision if stage else '' }}{% if dirty %}+dirty{% endif %}{% else %}{{ base }}.dev{{ distance }}+g{{ commit }}{% if dirty %}.dirty{% endif %}{% endif %}"
 
 [tool.poetry.dependencies]
-python = ">=3.11, <4"
-smpclient = { extras = ["all"], version = "==7.4.0" }
-typer = ">=0.24,<0.28"
-click = ">=8.2.1"
-rich = ">=12.3.0"
-readchar = "==4.2.1"
+# Lock the reviewed fork for development before its first index release.
+cthingsco-smpclient = { git = "https://github.com/cthings-co/smpclient.git", rev = "004d57154fcda91e7af191560db192042a613459" }
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^7.4.3"
@@ -71,5 +79,5 @@ exclude = ['.venv', 'build', 'dist', ".poetry"]
 filterwarnings = ["ignore:The --rsyncdir:DeprecationWarning"]
 
 [build-system]
-requires = ["poetry-core>=1.0.0", "poetry-dynamic-versioning>=1.0.0,<2.0.0"]
+requires = ["poetry-core>=2.0.0", "poetry-dynamic-versioning>=1.0.0,<2.0.0"]
 build-backend = "poetry_dynamic_versioning.backend"
