@@ -306,7 +306,7 @@ async def upload_with_progress_bar(
         file.close()
         task = progress.add_task("Uploading", total=len(image), filename=file.name, start=True)
         try:
-            async for offset in smpclient.upload(image, slot):
+            async for offset in smpclient.upload(image, image=slot):
                 progress.update(task, completed=offset)
                 logger.info(f"Upload {offset=}")
         except SMPBadStartDelimiter as e:

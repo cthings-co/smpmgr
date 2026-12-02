@@ -1,42 +1,52 @@
 [project]
-name = "smpmgr"
+name = "cthingsco-smpmgr"
 dynamic = ["version"]
 description = "Simple Management Protocol (SMP) Manager for remotely managing MCU firmware"
 authors = [{ name = "JP Hutchins", email = "jp@intercreate.io" }]
 readme = "README.md"
 license = "Apache-2.0"
+requires-python = ">=3.11,<4"
+dependencies = [
+    "cthingsco-smpclient[all]>=7.5.1.dev324,<8",
+    "typer>=0.24,<0.28",
+    "click>=8.2.1",
+    "rich>=12.3.0",
+    "readchar==4.2.1",
+]
+
+[project.urls]
+Repository = "https://github.com/cthings-co/smpmgr"
+Issues = "https://github.com/cthings-co/smpmgr/issues"
 
 [tool.poetry]
 packages = [{ include = "smpmgr" }]
 version = "0.0.0"
 
-[tool.poetry.scripts]
+[project.scripts]
 smpmgr = "smpmgr.main:app"
 
 [tool.poetry.requires-plugins]
 poetry-dynamic-versioning = { version = ">=1.0.0,<2.0.0", extras = ["plugin"] }
 
 [tool.poetry-dynamic-versioning]
-strict = true
+strict = false  # Allow development builds before the first fork tag.
 enable = true
 vcs = "git"
-style = "semver"
+style = "pep440"
 metadata = true
 tagged-metadata = true
 dirty = true
 fix-shallow-repository = true
-pattern = '(?P<base>\d+\.\d+\.\d+)'
-format-jinja = "{% if distance == 0 %}{{ base }}{% if dirty %}+dirty{% endif %}{% else %}{{ base }}-dev{{ distance }}+g{{ commit }}{% if dirty %}.dirty{% endif %}{% endif %}"
+pattern = '^v?(?P<base>\d+\.\d+\.\d+)(?:(?P<stage>a|b|rc)(?P<revision>\d+))?$'
+format-jinja = "{% if distance == 0 %}{{ base }}{{ stage or '' }}{{ revision if stage else '' }}{% if dirty %}+dirty{% endif %}{% else %}{{ base }}.dev{{ distance }}+g{{ commit }}{% if dirty %}.dirty{% endif %}{% endif %}"
 
 [tool.poetry.dependencies]
-python = ">=3.11, <4"
-smpclient = { extras = ["all"], version = "==7.4.0" }
-typer = ">=0.24,<0.28"
-click = ">=8.2.1"
-rich = ">=12.3.0"
-readchar = "==4.2.1"
+# Lock the reviewed fork for development before its first index release.
+cthingsco-smpclient = { git = "https://github.com/cthings-co/smpclient.git", rev = "998513e65caa44932c9f77d16b30c5e206c7e749" }
 
 [tool.poetry.group.dev.dependencies]
+# The client's Wirepas extra uses this candidate on supported Linux interpreters.
+wsctrl = { git = "https://github.com/cthings-co/wsctrl.git", rev = "d91e648a0a028a45f02be098b791aa6555da9ac1", markers = "sys_platform == 'linux' and python_version < '3.14'" }
 pytest = "^7.4.3"
 pytest-cov = "^4.1.0"
 black = "^23.11.0"
@@ -73,5 +83,5 @@ markers = ["e2e: drives the smpmgr CLI against SMP servers emulated in QEMU"]
 addopts = "-m 'not e2e'"
 
 [build-system]
-requires = ["poetry-core>=1.0.0", "poetry-dynamic-versioning>=1.0.0,<2.0.0"]
+requires = ["poetry-core>=2.0.0", "poetry-dynamic-versioning>=1.0.0,<2.0.0"]
 build-backend = "poetry_dynamic_versioning.backend"

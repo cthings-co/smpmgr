@@ -29,7 +29,7 @@ def test_version_reports_installed_package_version() -> None:
     result = runner.invoke(app, ["--version"])
 
     assert result.exit_code == 0, result.output
-    assert result.output.strip() == version("smpmgr")
+    assert result.output.strip() == version("cthingsco-smpmgr")
 
 
 def test_root_without_command_requests_command() -> None:

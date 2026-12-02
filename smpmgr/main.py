@@ -59,7 +59,7 @@ logger = logging.getLogger(__name__)
 plugins: Final = get_plugins(sys.argv)
 
 HELP_LINES: Final = (
-    f"Simple Management Protocol (SMP) Manager Version {get_version('smpmgr')}\n",
+    f"Simple Management Protocol (SMP) Manager Version {get_version('cthingsco-smpmgr')}\n",
     "\n[dim]Copyright (c) 2023-2025 Intercreate, Inc. and Contributors[/dim]\n",
 ) + (
     (
@@ -153,7 +153,7 @@ def options(
             f"call. This is a bug! {sys.argv=}"
         )
     if version:
-        print(get_version('smpmgr'))
+        print(get_version('cthingsco-smpmgr'))
         raise typer.Exit()
 
     setup_logging(loglevel, logfile)
