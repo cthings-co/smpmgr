@@ -26,7 +26,14 @@ Wirepas sink service on the system D-Bus. Supply the node address as an unsigned
 ```sh
 smpmgr --wirepas 21 os echo 'hello'
 smpmgr --wirepas 21 image state-read
+smpmgr --wirepas 21 --timeout 15 upgrade zephyr.signed.bin
 ```
+
+For WMB updates, supply a signed, unpadded MCUboot image. The upload index
+(`--slot`, default 0) selects the image. The WMB reports its image states after upload.
+When the uploaded hash differs from the active image, `upgrade` requests a test
+boot and resets the device. Run `image state-read` after the WMB rejoins the
+mesh to verify the active hash and confirmation status.
 
 ## Custom SMP Groups
 
