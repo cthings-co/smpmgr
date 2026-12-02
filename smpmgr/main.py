@@ -178,7 +178,9 @@ def options(
 def upgrade(
     ctx: typer.Context,
     file: Annotated[Path, typer.Argument(help="Path to FW image")],
-    slot: Annotated[int, typer.Option(help="The image slot to upload to")] = 0,
+    slot: Annotated[
+        int, typer.Option(help="The image index to upload (0 for the default image)")
+    ] = 0,
     confirm: Annotated[
         bool,
         typer.Option(
@@ -241,7 +243,7 @@ def upgrade(
         with open(file, "rb") as f:
             await upload_with_progress_bar(smpclient, f, slot)
 
-        if slot != 0 or confirm:
+        if format is ImageFormat.MCUBOOT or slot != 0 or confirm:
             match format:
                 case ImageFormat.MCUBOOT:
                     assert image_hash_tlv is not None
