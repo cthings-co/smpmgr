@@ -104,3 +104,12 @@ test
 ```
 git config core.hooksPath .githooks
 ```
+
+## Package releases
+
+A `vX.Y.Z` tag publishes the wheel and source archive to PyPI. Use
+`vX.Y.ZaN`, `vX.Y.ZbN`, or `vX.Y.ZrcN` for TestPyPI. Configure the repository
+secrets `PYPI_PROD` and `PYPI_DEV` for the corresponding indexes. The tag also
+creates a GitHub release or prerelease with the distributions, Sigstore verification
+bundles and portable executables. Publish a compatible `cthingsco-smpclient` to
+PyPI before tagging a stable manager release.

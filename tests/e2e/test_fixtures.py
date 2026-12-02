@@ -34,7 +34,7 @@ from tests.e2e.qemu import (
 
 @pytest.mark.parametrize(
     "digest, name",
-    (line.split(maxsplit=1) for line in (FIXTURES / "SHA256SUMS").read_text().splitlines()),
+    [line.split(maxsplit=1) for line in (FIXTURES / "SHA256SUMS").read_text().splitlines()],
 )
 def test_vendored_fixture_matches_sha256sums(digest: str, name: str) -> None:
     assert sha256((FIXTURES / name).read_bytes()).hexdigest() == digest

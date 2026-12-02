@@ -1,7 +1,7 @@
 name: Lint
 on:
   push:
-    branches: [main]
+    branches: [main, 'ci/**']
   pull_request:
     branches: [main]
 
@@ -14,13 +14,19 @@ jobs:
         typer-version: ["0.24.0", "0.27.2"]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - run: pipx install poetry
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
+
+      - name: Install Wirepas build dependencies
+        if: matrix.python-version == '3.11' || matrix.python-version == '3.12' || matrix.python-version == '3.13'
+        run: .github/scripts/setup-wirepas-build.sh
+
+      - run: poetry env use "$(command -v python)"
 
       - run: poetry install
 
