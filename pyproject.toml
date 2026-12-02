@@ -15,6 +15,12 @@ dependencies = [
     "readchar==4.2.1",
 ]
 
+[project.urls]
+Homepage = "https://github.com/cthings-co/smpmgr/tree/wmbc"
+Documentation = "https://github.com/cthings-co/smpmgr/blob/wmbc/README.md"
+Repository = "https://github.com/cthings-co/smpmgr/tree/wmbc"
+Issues = "https://github.com/cthings-co/smpmgr/issues"
+
 [tool.poetry]
 packages = [{ include = "smpmgr" }]
 version = "0.0.0"

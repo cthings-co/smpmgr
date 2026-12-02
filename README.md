@@ -1,9 +1,19 @@
 # Simple Management Protocol (SMP) Manager
 
+> CTHINGS.CO maintains `cthingsco-smpmgr` as an independent fork of
+> [upstream SMP Manager](https://github.com/intercreate/smpmgr).
+> We follow upstream releases and add Wirepas transport to the CLI through
+> [our SMP Client fork](https://github.com/cthings-co/smpclient/tree/wmbc).
+> We publish this package from the [`wmbc` branch](https://github.com/cthings-co/smpmgr/tree/wmbc).
+>
+> We accept only issues specific to the Wirepas transport in
+> [this fork’s tracker](https://github.com/cthings-co/smpmgr/issues).
+> Report general SMP Manager issues [upstream](https://github.com/intercreate/smpmgr/issues).
+
 `smpmgr` is a CLI application for interacting with device firmware over a
-**serial (UART or USB)**, **Bluetooth (BLE)**, or **UDP**, connection.  It can be used as a
+**serial (UART or USB)**, **Bluetooth (BLE)**, **UDP**, or **Wirepas** connection.  It can be used as a
 reference implementation of the [smp](https://github.com/JPHutchins/smp) and
-[smpclient](https://github.com/intercreate/smpclient) libraries when developing your own SMP
+[smpclient](https://github.com/cthings-co/smpclient/tree/wmbc) libraries when developing your own SMP
 application.
 
 The SMP specification can be found
@@ -12,11 +22,15 @@ The SMP specification can be found
 ## Install
 
 You can download a portable executable for Windows, Linux, and macOS from the
-[latest releases page](https://github.com/intercreate/smpmgr/releases/latest).
+[latest releases page](https://github.com/cthings-co/smpmgr/releases/latest).
 
-`smpmgr` is also [distributed by PyPI](https://pypi.org/project/smpmgr/).  If you already have a
-Python environment setup, then it is **strongly recommended** to install `smpmgr` with
-[pipx](https://github.com/pypa/pipx) instead of `pip`.
+On Linux with Python 3.11–3.13, install the Wirepas native build dependencies
+first. On Ubuntu 24.04 these are `libcairo2-dev`, `libgirepository-2.0-dev`,
+`libsystemd-dev` and `pkg-config`. See the [CI setup script](https://github.com/cthings-co/smpmgr/blob/wmbc/.github/scripts/setup-wirepas-build.sh).
+
+Install the published CLI with `pipx install cthingsco-smpmgr`, or run
+`poetry install` and `poetry run smpmgr --help` in this checkout. Both paths
+require `cthingsco-smpclient[all]>=7.5.2,<8` from PyPI.
 
 ### Wirepas
 
@@ -63,7 +77,7 @@ mesh to verify the active hash and confirmation status.
 smpmgr --plugin-path=plugins --help
 ```
 
-See [/plugins](/plugins) for more information and examples.
+See [the plugin examples](https://github.com/cthings-co/smpmgr/tree/wmbc/plugins) for more information and examples.
 
 ## Development Quickstart
 
@@ -125,3 +139,17 @@ test
 ```
 git config core.hooksPath .githooks
 ```
+
+## Package releases
+
+Merge the package changes into [`wmbc`](https://github.com/cthings-co/smpmgr/tree/wmbc)
+before tagging a release there. A `vX.Y.Z` tag publishes the wheel and source archive to PyPI. Use
+`vX.Y.ZaN`, `vX.Y.ZbN`, or `vX.Y.ZrcN` for TestPyPI. Configure the repository
+secrets `PYPI_PROD` and `PYPI_DEV` for the corresponding indexes. The tag also
+creates a GitHub release or prerelease with the distributions, Sigstore verification
+bundles and portable executables.
+
+Publish `cthingsco-smpclient` 7.5.2 or a compatible later 7.x release to
+PyPI first. Then run `poetry lock` and commit the resulting `poetry.lock`
+with the published distribution hashes. Wait for the Manager test, lint
+and package workflows to pass before tagging Manager.

@@ -1,7 +1,7 @@
 # Plugins
 
 If you would like to use a custom SMP group that cannot be upstreamed to
-[smp](https://github.com/jphutchins/smp)/[smpclient](https://github.com/intercreate/smpclient)/smpmgr,
+[smp](https://github.com/jphutchins/smp)/[smpclient](https://github.com/cthings-co/smpclient/tree/wmbc)/smpmgr,
 you can instead create a plugin for your group.
 
 > [!CAUTION]
