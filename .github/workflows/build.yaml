@@ -3,6 +3,7 @@ permissions:
   contents: write
 
 on:
+  workflow_call:
   release:
     types: [published]
   push:
@@ -14,15 +15,21 @@ jobs:
     name: Build executable 🔨
     strategy:
       matrix:
-        os: [ubuntu-22.04, ubuntu-22.04-arm, windows-latest, macos-latest, macos-15-intel]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-latest, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+
+      - name: Install Wirepas build dependencies
+        if: runner.os == 'Linux'
+        run: .github/scripts/setup-wirepas-build.sh gir1.2-girepository-3.0
 
       - run: python -m pip install poetry
 
@@ -32,19 +39,23 @@ jobs:
 
       - run: poetry run python -m portable
 
+      - name: Load the native Wirepas backend in the portable executable
+        if: runner.os == 'Linux'
+        run: dist/smpmgr/smpmgr --plugin-path=tests/portable check wirepas
+
       - name: Get name of the portable build
         id: get_name
         shell: bash
         run: echo "BUILD_NAME=$(ls dist | grep smpmgr-.*\.zip)" >> $GITHUB_OUTPUT
 
       - name: Upload artifact 📦
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           path: dist/${{ steps.get_name.outputs.BUILD_NAME }}
           name: ${{ steps.get_name.outputs.BUILD_NAME }}
 
       - name: Upload portable build 🚀
-        if: github.event_name == 'release' && github.event.action == 'published'
+        if: github.ref_type == 'tag'
         uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
